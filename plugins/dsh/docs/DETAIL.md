@@ -21,6 +21,16 @@ In a new chat, choose a Tokenboo text model that supports tools. Under **Setting
 
 ![Qwen Image 2.1 selected with the video menu open on MiniMax H3](models-en.jpg)
 
+## Describe what you want and attach references
+
+Choose a text model that supports tools. Paste or drag images into your message and describe the result. The agent follows your model preferences and supplies the API parameters. For example:
+
+- “Keep this composition, change the scene to a rainy night, and make two 2K images without watermarks.”
+- “Use the first image as the opening frame and the second as the closing frame. Create a six-second landscape clip with a slow push-in and ambient sound.”
+- “Turn this screenshot into a single HTML file in the workspace.” Use a vision-capable text model for this task.
+
+Regular chat and `/tb-image` or `/tb-video` without `--model` use the current agent. Attach PNG, JPEG or WebP images up to 32 MiB combined, subject to DSH and model limits. Provide accessible HTTPS links for video or audio references. Available options and charges depend on the model, output count, dimensions and duration.
+
 ## Generate directly
 
 Enter one command at a time. The first lists available models. Each of the next two submits a billable request. Use model names from your own list.

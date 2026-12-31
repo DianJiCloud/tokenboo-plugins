@@ -1,11 +1,28 @@
 import { randomUUID } from 'node:crypto'
 
+import { currentFiles, mediaURL, imageType } from './references.js'
+import { imageRequest, videoRequest, protocols, describe, object, prepare } from './requests.js'
 const maxJSON = 48 * 1024 * 1024
 const maxVideo = 256 * 1024 * 1024
-const protocols = ['common', 'wan', 'kling', 'minimax-v2']
 const text = { type: 'string' }
-const inputs = { model: text, prompt: text, image_url: text }
 const protocol = { type: 'string', enum: protocols }
+const generation = {
+  model: text,
+  params: {
+    type: 'object',
+    additionalProperties: true,
+    description:
+      'Native API request body without model. Supply all necessary model parameters here, including prompt or structured inputs. For local images use @1, @2 etc. in image, url or uri fields.',
+  },
+  prompt: text,
+  image_url: text,
+  attachment_indices: {
+    type: 'array',
+    items: { type: 'integer' },
+    description:
+      'Alternatively, 1-based images from this user message in order, only as requested. Do not combine with @N.',
+  },
+}
 
 async function bytes(res, limit) {
   if (!res.body || Number(res.headers.get('content-length')) > limit) {
@@ -37,19 +54,33 @@ function taskID(id) {
   return id
 }
 
-function mediaURL(value) {
-  if (typeof value !== 'string' || !URL.canParse(value)) throw new Error('Expected an HTTPS media URL.')
-  const url = new URL(value)
-  if (url.protocol !== 'https:' || url.username || url.password)
-    throw new Error('Expected an HTTPS media URL.')
-  return url.href
+async function imageResult(res) {
+  if (!res.headers.get('content-type')?.includes('text/event-stream')) return json(res)
+  const data = []
+  const stream = (await bytes(res, maxJSON)).toString()
+  let incomplete = true
+  for (const block of stream.split(/\r?\n\r?\n/)) {
+    const body = block
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith('data:'))
+      .map((line) => line.slice(5).trimStart())
+      .join('\n')
+    if (!body || body === '[DONE]') continue
+    const item = JSON.parse(body)
+    if (item.type === 'image_generation.partial_succeeded') data.push(item)
+    if (item.type === 'image_generation.completed') incomplete = false
+  }
+  if (incomplete && !data.length) throw Error('Incomplete image stream.')
+  return { data, incomplete }
 }
 
-function imageType(buf) {
-  if (buf.subarray(0, 8).toString('hex') === '89504e470d0a1a0a') return 'png'
-  if (buf.subarray(0, 3).toString('hex') === 'ffd8ff') return 'jpg'
-  if (buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return 'webp'
-  throw new Error('Unsupported image data.')
+async function imageOutput(item, save, exec) {
+  if (item?.url?.startsWith('https://')) return { url: mediaURL(item.url) }
+  const raw = item?.b64_json ?? item?.url?.match(/^data:image\/(?:png|jpeg|webp);base64,(.+)$/)?.[1]
+  if (typeof raw !== 'string' || !raw)
+    throw Error('Tokenboo returned no image. Do not resubmit automatically.')
+  const buf = Buffer.from(raw, 'base64')
+  return { path: await save(exec, buf, imageType(buf)) }
 }
 
 // Providers can put the task ID, state and final media in separate envelopes.
@@ -75,56 +106,6 @@ function taskOf(result) {
   return { id, status, url }
 }
 
-// The catalog advertises openai_video for all four submission formats.
-function modelProtocol(model) {
-  const id = model.split('/').at(-1).toLowerCase()
-  if (id.startsWith('minimax-h3')) return 'minimax-v2'
-  if (id.startsWith('wan')) return 'wan'
-  if (id.startsWith('kling-')) return 'kling'
-  if (id.includes('seedance-')) return 'common'
-}
-
-function videoRequest(args, reference) {
-  const { model, prompt, seconds, resolution, ratio } = args
-  const mode = modelProtocol(model) ?? args.protocol ?? 'common'
-  if (!protocols.includes(mode)) throw new Error('Unknown video protocol.')
-  if (seconds !== undefined && (!Number.isSafeInteger(seconds) || seconds < 1))
-    throw new Error('Expected positive seconds.')
-  if (mode === 'wan') {
-    const input = { prompt }
-    if (reference) input.media = [{ type: 'first_frame', url: reference }]
-    return [
-      mode,
-      '/v1/video/generations',
-      { model, input, parameters: { duration: seconds, resolution, ratio } },
-    ]
-  }
-  if (mode === 'kling') {
-    if (!seconds) throw new Error('Kling requires seconds.')
-    return [
-      mode,
-      '/kling/v1/videos/' + (reference ? 'image2video' : 'text2video'),
-      { model, prompt, duration: seconds, image_url: reference, aspect_ratio: ratio, resolution },
-    ]
-  }
-  if (mode === 'minimax-v2') {
-    const content = [{ type: 'text', text: prompt }]
-    if (reference) content.push({ type: 'image_url', role: 'first_frame', image_url: { url: reference } })
-    return [
-      mode,
-      '/v2/video_generation',
-      {
-        model,
-        content,
-        duration: seconds,
-        resolution: resolution ?? '768P',
-        ratio: ratio ?? (reference ? undefined : '16:9'),
-      },
-    ]
-  }
-  return [mode, '/v1/videos', { model, prompt, seconds, resolution, ratio, input_reference: reference }]
-}
-
 function tool(name, description, properties, required, run) {
   return {
     name,
@@ -133,12 +114,11 @@ function tool(name, description, properties, required, run) {
     output: { schema: { type: 'string' }, render: (_, value) => [{ type: 'text', text: value }] },
     async execute(args, exec) {
       if (
-        !args ||
-        typeof args !== 'object' ||
-        Array.isArray(args) ||
+        !object(args) ||
         required.some((k) => typeof args[k] !== 'string' || !args[k].trim()) ||
-        Object.keys(args).some(
-          (k) => !Object.hasOwn(properties, k) || (k !== 'seconds' && typeof args[k] !== 'string'),
+        Object.entries(args).some(
+          ([k, v]) =>
+            !Object.hasOwn(properties, k) || (properties[k].type === 'string' && typeof v !== 'string'),
         )
       ) {
         throw new Error('Invalid arguments for ' + name)
@@ -165,15 +145,17 @@ export async function saveMedia(ctx, exec, data, ext) {
   return target.displayPath
 }
 
-export function mediaTools(call, inventory, save) {
-  const check = (args, kind) => {
-    if (!inventory()[kind].includes(args.model))
+export function mediaTools(call, inventory, save, getStore) {
+  async function inputs(args, kind, exec) {
+    const models = inventory()
+    if (!models[kind].includes(args.model))
       throw new Error('Choose an available model using tokenboo_models.')
-    if (args.image_url !== undefined) return mediaURL(args.image_url)
+    return prepare(args, exec, getStore)
   }
   async function create(path, body, signal) {
     try {
-      return await json(await call(path, body, signal))
+      const res = await call(path, body, signal)
+      return await (path === '/v1/images/generations' ? imageResult(res) : json(res))
     } catch (error) {
       if (error.message?.startsWith('Tokenboo HTTP 4')) throw error
       throw new Error(
@@ -184,39 +166,50 @@ export function mediaTools(call, inventory, save) {
   return [
     tool(
       'tokenboo_models',
-      'List Tokenboo image and video IDs permitted by the user’s current plugin settings. Always check before generation. Pick the best match when multiple models are offered.',
-      {},
+      'List allowed image and video models and current attachment numbers. Pick a model that matches the user request. Pass a model ID for its native params format. Only use references requested by the user.',
+      { model: text },
       [],
-      async () => ({ image: inventory().image, video: inventory().video }),
+      async ({ model }, exec) => {
+        const { image, video } = inventory()
+        if (model) {
+          const kind = image.includes(model) ? 'image' : video.includes(model) ? 'video' : null
+          if (!kind) throw Error('Choose an available model using tokenboo_models.')
+          return { model, kind, params: describe(model, kind) }
+        }
+        const attachments = currentFiles(exec).map((b, i) => ({ index: i + 1, type: b.type }))
+        return { image, video, ...(attachments.length && { attachments }) }
+      },
     ),
     tool(
       'tokenboo_image',
-      'Generate one billed image on Tokenboo when requested. Use an exact ID from tokenboo_models. Optional image_url is a public HTTPS reference image. Return the file or URL.',
-      { ...inputs, size: text },
-      ['model', 'prompt'],
+      'Generate or edit billed images only when requested, never for screenshot-to-code. Choose a model from tokenboo_models. Supply native params (prompt, size, image, n, seed and any model options). For editing use image:"@1" or an array of HTTPS URLs and @N references. Return every result. Never resubmit automatically.',
+      { ...generation, size: text },
+      ['model'],
       async (args, exec) => {
-        const image = check(args, 'image')
-        const result = await create(
-          '/v1/images/generations',
-          { model: args.model, prompt: args.prompt, n: 1, size: args.size, image },
-          exec.signal,
-        )
-        const item = result?.data?.[0]
-        if (item?.url?.startsWith('https://')) return { model: args.model, url: mediaURL(item.url) }
-        const raw = item?.b64_json ?? item?.url?.match(/^data:image\/(?:png|jpeg|webp);base64,(.+)$/)?.[1]
-        if (typeof raw !== 'string' || !raw)
-          throw new Error('Tokenboo returned no image. Do not resubmit automatically.')
-        const buf = Buffer.from(raw, 'base64')
-        return { model: args.model, path: await save(exec, buf, imageType(buf)) }
+        const body = imageRequest(args.model, ...(await inputs(args, 'image', exec)))
+        const result = await create('/v1/images/generations', body, exec.signal)
+        if (!Array.isArray(result?.data) || !result.data.length)
+          throw Error('Tokenboo returned no image. Do not resubmit automatically.')
+        const images = []
+        for (const item of result.data) images.push(await imageOutput(item, save, exec))
+        return {
+          model: args.model,
+          ...(images.length === 1 ? images[0] : { images }),
+          ...(result.incomplete && { warning: '图片流中断，已保留收到的图片。请勿重复提交。' }),
+        }
       },
     ),
     tool(
       'tokenboo_video',
-      'Submit one billed video when requested. Use an exact ID from tokenboo_models. Protocol is inferred for Seedance, Wan, Kling (requires seconds) and MiniMax H3. Keep the returned id and protocol. Use tokenboo_video_status to retrieve it. Never repeat a pending or ambiguous submit.',
-      { ...inputs, protocol, seconds: { type: 'integer' }, ratio: text, resolution: text },
-      ['model', 'prompt'],
+      'Submit one billed video when requested. Choose a model from tokenboo_models. Use native params including content for Seedance/MiniMax H3, input and parameters for Wan/HappyWan or duration and frames for Kling. Reference images as @1 etc. in URL fields. Use HTTPS for audio and video. Keep id and protocol for tokenboo_video_status. Never repeat a pending or ambiguous submit.',
+      { ...generation, protocol, seconds: { type: 'integer' }, resolution: text, ratio: text },
+      ['model'],
       async (args, exec) => {
-        const [mode, path, body] = videoRequest(args, check(args, 'video'))
+        const [mode, path, body] = videoRequest(
+          args.model,
+          args.protocol,
+          ...(await inputs(args, 'video', exec)),
+        )
         const result = await create(path, body, exec.signal)
         const { id, status } = taskOf(result)
         if (!id) throw new Error('Missing task ID. Check Tokenboo task history and do not resubmit.')

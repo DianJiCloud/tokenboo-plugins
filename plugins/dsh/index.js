@@ -266,7 +266,12 @@ export function apply(ctx, config = {}) {
     for (const kind of kinds)
       for (const model of ['', ...models[kind]]) operations.push({ kind: 'model-' + kind + ':' + model })
     if (!tools.length) {
-      const definitions = mediaTools(call, () => availableMedia(inventory()), save)
+      const definitions = mediaTools(
+        call,
+        () => availableMedia(inventory()),
+        save,
+        () => ctx.get('attachments'),
+      )
       for (const tool of definitions) tools.push(ctx.tools.register(tool))
     }
     schedule(Math.min(600_000, Math.max(10_000, credential.expires - Date.now() - 60_000)))
@@ -383,15 +388,19 @@ export function apply(ctx, config = {}) {
     listeners.clear()
   })
   ctx.inject(['commands'], (child) => {
-    // Slash commands are user actions. They bypass the text model and can override a pinned ID once.
-    const commands = mediaCommands(mediaTools(call, inventory, save), inventory, {
-      publish(name, text, exec) {
-        if (!account || exec.signal.aborted || name === 'tb-models') return
-        // DSH hides command-only turns on the empty-session welcome screen.
-        recent.set(name, text)
-        notify()
+    // Only an explicit user --model command can override a pinned ID once.
+    const commands = mediaCommands(
+      mediaTools(call, inventory, save, () => ctx.get('attachments')),
+      inventory,
+      {
+        publish(name, text, exec) {
+          if (!account || exec.signal.aborted || name === 'tb-models') return
+          // DSH hides command-only turns on the empty-session welcome screen.
+          recent.set(name, text)
+          notify()
+        },
       },
-    })
+    )
     for (const command of commands)
       child.effect(() =>
         child.commands.register({

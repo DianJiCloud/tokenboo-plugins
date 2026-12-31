@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 
 // A missing pinned model must never silently switch a paid request to another model.
@@ -10,10 +11,31 @@ function defineCommand(name, description, hint, handle, publish) {
   return {
     name,
     description,
-    ...(hint && { input: { hint } }),
+    ...(hint && { input: { hint, ...(['tb-image', 'tb-video'].includes(name) && { attachments: true }) } }),
     async handler(exec) {
       try {
-        const text = await handle(exec.rawInput.trim(), exec)
+        const line = exec.rawInput.trim()
+        if (
+          (name === 'tb-image' || name === 'tb-video') &&
+          line &&
+          !line.startsWith('--') &&
+          exec.agent?.followup
+        ) {
+          const intent = name === 'tb-image' ? '图片' : '视频'
+          const text =
+            '用户选择了拓普' +
+            intent +
+            '指令。根据下列需求决定是否调用拓普媒体工具，若需要代码或文字就直接完成该任务。\n' +
+            line
+          exec.agent.followup({
+            role: 'user',
+            id: randomUUID(),
+            source: { kind: 'user' },
+            content: [{ type: 'text', text }, ...(exec.attachments ?? [])],
+          })
+          return { kind: 'success' }
+        }
+        const text = await handle(line, exec)
         publish(name, text, exec)
         return { kind: 'success', text }
       } catch (error) {
@@ -34,10 +56,10 @@ function parseRequest(kind, line, models) {
   if (!match && line.startsWith('--')) throw Error('请使用 --model 模型名 提示词')
   if (kind === 'video') {
     const video = /^([1-9]\d*)\s+([\s\S]+)$/.exec(prompt)
-    if (!video) throw Error('用法 /tb-video [--model 模型名] 秒数 提示词')
+    if (!video) throw Error('用法 /tb-video 描述需求，或 --model 模型名 秒数 提示词')
     return { model, seconds: Number(video[1]), prompt: video[2] }
   }
-  if (!prompt) throw Error('用法 /tb-image [--model 模型名] 提示词')
+  if (!prompt) throw Error('用法 /tb-image 描述需求，或 --model 模型名 提示词')
   return { model, prompt }
 }
 
@@ -67,15 +89,22 @@ export function mediaCommands(tools, inventory, { publish = () => {}, sleep = de
         video.join('、') || '无',
       ].join('\n')
     }),
-    command('tb-image', '用拓普生成一张图片，按模型计费', '[--model 模型名] 提示词', async (line, exec) => {
-      const args = parseRequest('image', line, inventory())
-      const image = await run('tokenboo_image', args, exec)
-      return image.model + '\n' + (image.path ?? image.url)
-    }),
+    command(
+      'tb-image',
+      '用拓普生成或编辑图片，可附参考图',
+      '描述需求，或 --model 模型名 提示词',
+      async (line, exec) => {
+        const args = parseRequest('image', line, inventory())
+        const image = await run('tokenboo_image', args, exec)
+        return [image.model, ...(image.images ?? [image]).map((item) => item.path ?? item.url), image.warning]
+          .filter(Boolean)
+          .join('\n')
+      },
+    ),
     command(
       'tb-video',
       '用拓普提交视频任务，按模型计费',
-      '[--model 模型名] 秒数 提示词',
+      '描述需求，或 --model 模型名 秒数 提示词',
       async (line, exec) => {
         const args = parseRequest('video', line, inventory())
         const task = await run('tokenboo_video', args, exec)

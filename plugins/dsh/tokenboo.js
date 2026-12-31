@@ -217,15 +217,23 @@ export function catalog(body) {
     if (kind && kind !== 'chat' && kind !== 'text') continue
     const types = model.supported_endpoint_types
     if (!Array.isArray(types)) continue
-    const route = types.includes('openai') ? 'chat' : 'responses'
-    if (route === 'responses' && !types.some((t) => t === 'openai_response' || t === 'openai-response'))
+    const route = types.some((t) => ['openai', 'openai_chat_completions'].includes(t)) ? 'chat' : 'responses'
+    if (
+      route === 'responses' &&
+      !types.some((t) => ['openai_response', 'openai-response', 'openai_responses'].includes(t))
+    )
       continue
     const input = ['text']
     if (Array.isArray(model.modalities?.input) && model.modalities.input.includes('image'))
       input.push('image')
     const info = { id, input }
-    if (positive(model.context_window)) info.contextWindow = model.context_window
-    if (positive(model.max_output_tokens)) info.maxTokens = model.max_output_tokens
+    const capacity = (value) => (typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value)
+    const context = capacity(model.context_window)
+    const output = capacity(model.max_output_tokens)
+    if (positive(context)) info.contextWindow = context
+    // DSH sends an explicit model maxTokens on every turn. A catalog ceiling
+    // can exceed a serving lane's cap and can also consume the input budget.
+    if (positive(output)) info.maxTokens = Math.min(16384, output, info.contextWindow ?? Infinity)
     const efforts = String(model.metadata?.thinking_level ?? '')
       .split(',')
       .map((e) => e.trim())

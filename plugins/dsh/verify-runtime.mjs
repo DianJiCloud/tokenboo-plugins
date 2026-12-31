@@ -16,6 +16,7 @@ const { default: Credentials } = await load('dsh-credentials-local')
 const Pi = await load('dsh-llm-pi-ai')
 const { default: LLM } = await load('dsh-llm')
 const { default: Account } = await load('dsh-client-ui-connector-account')
+const { default: AttachmentStore } = await load('dsh-attachment-local')
 const { default: Commands } = await load('dsh-commands')
 const { default: Tools } = await load('dsh-tools')
 const Native = await load('dsh-tool-registry-native')
@@ -27,6 +28,8 @@ const use = (plugin, config) => (ctx.use ?? ctx.plugin).call(ctx, plugin, config
 let bearer = 'sk-dsh_' + 'x'.repeat(48)
 const id = '12345678901234567'
 const calls = []
+const images = []
+
 let expired = false
 const good = Response.json.bind(Response)
 globalThis.fetch = async (url, init) => {
@@ -64,7 +67,7 @@ globalThis.fetch = async (url, init) => {
           supported_endpoint_types: ['openai'],
           modalities: { input: ['image', 'text'] },
           context_window: 64000,
-          max_output_tokens: 4096,
+          max_output_tokens: 393216,
           metadata: { thinking_level: 'low,high' },
         },
         { id: 'codemodel', kind: 'chat', supported_endpoint_types: ['openai_response'] },
@@ -77,8 +80,13 @@ globalThis.fetch = async (url, init) => {
   if (path === '/v1/chat/completions') {
     const body = await req.json()
     assert.equal(body.stream, true)
+    assert.equal(body.max_completion_tokens ?? body.max_tokens, 16384)
     assert.equal(body.model, 'vision')
     assert.equal(body.tools?.length, 4)
+    for (const name of ['tokenboo_image', 'tokenboo_video']) {
+      const tool = body.tools.find((t) => t.function?.name === name)
+      assert.equal(tool.function.parameters.properties.params.additionalProperties, true)
+    }
     return new Response(
       [
         'data: ' +
@@ -104,6 +112,7 @@ globalThis.fetch = async (url, init) => {
       { headers: { 'content-type': 'text/event-stream' } },
     )
   }
+  if (path === '/v1/images/generations') images.push(await req.clone().json())
   if (path === '/v1/images/generations')
     return good({ data: [{ b64_json: Buffer.from('89504e470d0a1a0a00000000', 'hex').toString('base64') }] })
   if (path === '/v1/videos') return good({ id: 'task-10', status: 'queued' })
@@ -121,6 +130,7 @@ try {
   await use(Account)
   await use(Pi, {})
   await use(LocalFS, { cwd: dir })
+  await use(AttachmentStore, { dshHome: dir })
   await use(Commands)
   await use(Tools)
   await use(Native)
@@ -169,7 +179,7 @@ try {
   await ctx.connectorAccounts.start(key, 'model-video:video')
   await settled()
   assert.equal((await ctx.credentials.readRecord('tokenboo/account')).payload.chosen.image, 'draw')
-  const agent = {}
+  const agent = { session: { append() {} } }
   assert.deepEqual(
     ctx.commands.list(agent).map((c) => c.name),
     ['tb-image', 'tb-models', 'tb-status', 'tb-video'],
@@ -178,6 +188,32 @@ try {
   assert.equal(direct.kind, 'success')
   assert(direct.text.includes('.png'))
   assert((await settled()).display.notes.some((note) => note.text.en?.includes('.png')))
+  const png = await readFile(new URL('./icon.png', import.meta.url))
+  const upload = { type: 'image', mediaType: 'image/png', data: png.toString('base64') }
+  const pendingTurns = []
+  agent.followup = (message) => pendingTurns.push(message)
+  const routed = await ctx.commands.execute(agent, '/tb-image 用截图创建 HTML', [upload], signal)
+  assert.equal(routed.result.kind, 'success', routed.result.text)
+  assert.equal(pendingTurns.length, 1)
+  assert.equal(images.length, 1)
+  assert.equal(pendingTurns[0].content[1].type, 'image')
+  exec.agent.session = { ownEvents: () => [{ type: 'user/message', data: pendingTurns[0] }] }
+  await invoke('tokenboo_image', {
+    model: 'draw',
+    params: { prompt: 'edit', image: '@1', size: '1536x1024', seed: 0, watermark: false },
+  })
+  assert.match(images.at(-1).image, /^data:image\/(png|jpeg|webp);base64,/)
+  assert.equal(images.at(-1).size, '1536x1024')
+  assert.equal(images.at(-1).seed, 0)
+  assert.equal(images.at(-1).watermark, false)
+  const submitted = await ctx.commands.execute(agent, '/tb-image --model draw test image', [upload], signal)
+  assert.equal(submitted.result.kind, 'success', submitted.result.text)
+  assert.match(images.at(-1).image, /^data:image\/(png|jpeg|webp);base64,/)
+  assert.deepEqual((await invoke('tokenboo_models', {})).attachments, [{ index: 1, type: 'image' }])
+  exec.agent.session = {
+    ownEvents: () => [{ type: 'user/message', data: { source: { kind: 'user' }, content: [] } }],
+  }
+  console.log('DSH native attachments, agent handoff and direct generation OK')
   const all = ctx.tools.getAll()
   assert.equal(all.length, 4)
   const chunks = []
