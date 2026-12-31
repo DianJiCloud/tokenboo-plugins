@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import {
   access,
@@ -16,6 +17,12 @@ export const name = 'tokenboo'
 export const inject = ['authorization', 'credentials', 'piAiProviders', 'tools', 'fs', 'workingDirectory']
 
 const pkg = 'dsh-tokenboo'
+const skillFile = new URL('./skills/tokenboo-dsh-media/SKILL.md', import.meta.url)
+// Bundled metadata uses two single-line fields. DSH expects the body separately.
+const [, skillName, description, content] = readFileSync(skillFile, 'utf8')
+  .replaceAll('\r\n', '\n')
+  .match(/^---\nname: (.+)\ndescription: (.+)\n---\n([\s\S]+)$/)
+
 const label = (en, zh) => ({ en, zh })
 const signIn = label('Sign in with Tokenboo', '登录 Tokenboo')
 const signOut = label('Disconnect', '断开连接')
@@ -257,13 +264,33 @@ export function apply(ctx, config = {}) {
     for (const kind of kinds)
       for (const model of ['', ...models[kind]]) operations.push({ kind: 'model-' + kind + ':' + model })
     if (!tools.length) {
+      const connection = new AbortController()
+      tools.push(() => connection.abort())
       const definitions = mediaTools(
         call,
         () => availableMedia(inventory()),
         save,
         () => ctx.get('attachments'),
+        async (request) => {
+          const service = ctx.get('userQuestions')
+          if (!service || !request.agent) throw Error('需要在 DSH 主对话中确认。')
+          const signal = AbortSignal.any([request.signal, lifetime.signal, connection.signal])
+          const reply = await service.ask({ ...request, signal })
+          signal.throwIfAborted()
+          return reply
+        },
       )
       for (const tool of definitions) tools.push(ctx.tools.register(tool))
+      const skill = ctx.inject(['skills'], (child) => {
+        child.skills.register({
+          name: skillName,
+          description,
+          content,
+          source: 'bundled',
+          invocation: { modelInvocable: true, userInvocable: false },
+        })
+      })
+      tools.push(() => skill.dispose())
     }
     schedule(Math.min(600_000, Math.max(10_000, credential.expires - Date.now() - 60_000)))
   }

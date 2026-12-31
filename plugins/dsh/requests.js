@@ -1,13 +1,10 @@
+import { bare, recipe, videoSettings } from './recipes.js'
 import { mediaURL, readReferences } from './references.js'
 
 export const protocols = ['common', 'wan', 'kling', 'minimax-v2']
-const bare = (model) =>
-  model
-    .split('/')
-    .at(-1)
-    .toLowerCase()
-    .replace(/:ch-\d+$/, '')
 function protocolOf(model) {
+  const known = recipe(model)
+  if (known?.protocol) return known.protocol
   const id = bare(model)
   if (id.startsWith('minimax-h3')) return 'minimax-v2'
   if (id === 'happywan' || id.startsWith('wan')) return 'wan'
@@ -28,7 +25,7 @@ export function describe(model, kind) {
     case 'minimax-v2':
       return 'content:[{type:"text",text},{type:"image_url",role,image_url:{url}}], resolution (768P or 2K), duration (4-15), ratio. V1 uses prompt, task, conditions:[{type,uri,role}], target:{duration_seconds,short_edge,aspect_ratio}.'
     default:
-      return 'prompt, seconds, input_reference or native content:[{type:"text",text},{type:"image_url",role,image_url:{url}}], duration, resolution, ratio, generate_audio, seed, watermark, tools. Roles include first_frame, last_frame, reference_image, reference_video and reference_audio.'
+      return 'Use prompt, seconds, attachment_indices. Native params can include content:[{type:"text",text},{type:"image_url",role,image_url:{url}}], duration, resolution, ratio, generate_audio, seed, watermark, tools. Roles include first_frame, last_frame, reference_image, reference_video and reference_audio.'
   }
 }
 
@@ -59,7 +56,7 @@ export async function prepare(args, exec, getStore) {
       const out = {}
       for (const [name, v] of Object.entries(value)) {
         if (
-          /^(?:__proto__|prototype|constructor|model|model_endpoint|channel|channel_id|api_key|authorization|headers|base_url|endpoint|attachment_indices|protocol)$/i.test(
+          /^(?:__proto__|prototype|constructor|approve|approved|confirm|confirmed|confirmation|model|model_endpoint|channel|channel_id|api_key|authorization|headers|base_url|endpoint|attachment_indices|protocol)$/i.test(
             name,
           )
         )
@@ -109,6 +106,12 @@ export function imageRequest(model, body, files) {
     if (count !== undefined && (!Number.isSafeInteger(count) || count < 1 || count > 128))
       throw Error('图片数量必须为 1 到 128 的整数。')
   }
+  const sizes = recipe(model)?.sizes
+  if (sizes && typeof body.size === 'string' && /^\d+(?:\.\d+)?k$/i.test(body.size)) {
+    const size = sizes.find((s) => s.toLowerCase() === body.size.toLowerCase())
+    if (!size) throw Error(model + ' 请使用 ' + sizes.join('、') + ' 或模型支持的像素尺寸。未提交。')
+    body.size = size
+  }
   if ('mask' in body && /seedream|qwen-image/.test(bare(model)))
     throw Error('该模型不支持 mask，请用提示词说明编辑区域。')
   if (files.length || body.image_urls || body.image_url || body.input_reference) {
@@ -128,16 +131,31 @@ function frames(items) {
 export function videoRequest(model, protocol, body, files) {
   const mode = protocolOf(model) ?? protocol ?? 'common'
   if (!protocols.includes(mode)) throw Error('Unknown video protocol.')
-  const length = body.seconds ?? body.duration ?? body.parameters?.duration ?? body.target?.duration_seconds
-  if (length !== undefined) {
-    const n = Number(length)
-    const auto = n === -1 && (mode === 'wan' || mode === 'common')
-    if (!auto && (!Number.isFinite(n) || n < 1) && !(body.task === 'ref2va' && n === 0))
-      throw Error('Invalid duration.')
-    if (mode === 'minimax-v2' && !body.task && (n < 4 || n > 15))
-      throw Error('MiniMax H3 时长为 4 到 15 秒。')
+  const { length, normalized, v1 } = videoSettings(model, mode, body)
+  // Canonicalize aliases recognized by the gateway before building native payloads.
+  if (
+    length !== undefined &&
+    body.seconds === undefined &&
+    body.duration === undefined &&
+    body.parameters?.duration === undefined &&
+    !v1
+  )
+    body.duration = length
+  if (normalized !== undefined) delete body.size
+  for (const item of [body.metadata, body.input]) {
+    if (object(item)) {
+      delete item.duration
+      delete item.resolution
+    }
   }
-  if (body.seconds !== undefined && body.duration !== undefined) throw Error('请只填写一种时长参数。')
+  if (object(body.metadata)) {
+    delete body.metadata.seconds
+    delete body.metadata.size
+    if (!Object.keys(body.metadata).length) delete body.metadata
+  }
+  if (body.seconds !== undefined) body.seconds = length
+  if (body.duration !== undefined) body.duration = length
+  if (mode !== 'wan' && normalized !== undefined) body.resolution = normalized
   if (
     !body.prompt?.trim?.() &&
     !body.input?.prompt?.trim?.() &&
@@ -149,7 +167,10 @@ export function videoRequest(model, protocol, body, files) {
   )
     throw Error('请提供视频提示词或原生输入。')
   if (mode === 'kling') {
-    if (!length) throw Error('Kling requires duration.')
+    if (!length)
+      throw Error(
+        'Kling requires duration. Use 5 or 10 seconds unless the user requests another supported duration.',
+      )
     const refs = [...files, ...(body.image_urls ?? [])]
     if (
       refs.length > 2 ||
@@ -172,6 +193,11 @@ export function videoRequest(model, protocol, body, files) {
     const { prompt, input = {}, parameters = {}, ...extra } = body
     if (!object(input) || !object(parameters)) throw Error('Wan needs input and parameters objects.')
     const refs = frames(images(extra, files))
+    if (extra.negative_prompt !== undefined) {
+      if (input.negative_prompt !== undefined) throw Error('请只填写一次 negative_prompt。')
+      input.negative_prompt = extra.negative_prompt
+      delete extra.negative_prompt
+    }
     if (prompt && input.prompt) throw Error('请只填写一次提示词。')
     if (prompt) input.prompt = prompt
     if (refs.length)
@@ -192,20 +218,33 @@ export function videoRequest(model, protocol, body, files) {
       parameters[native] = extra[key]
       delete extra[key]
     }
-    if (bare(model) === 'wan3.0-video-720p' && !input.media?.length && 'prompt_extend' in parameters)
+    if (length !== undefined) parameters.duration = length
+    if (normalized !== undefined) parameters.resolution = normalized
+    if (recipe(model)?.omitTextPromptExtend && !input.media?.length && 'prompt_extend' in parameters)
       throw Error('Wan 3.0 标准版 720p 纯文本模式不支持 prompt_extend。')
     return [mode, '/v1/video/generations', { model, input, parameters, ...extra }]
   }
-  if (mode === 'minimax-v2' && (body.task || body.target || body.conditions)) {
+  if (v1) {
+    if (length !== undefined) {
+      body.target = { ...body.target, duration_seconds: length }
+      delete body.duration
+      delete body.seconds
+    }
     if (files.length) throw Error('请在 conditions 的 uri 中使用 @1、@2 引用附件。')
     return ['common', '/v1/videos', { model, ...body }]
   }
   // Preserve native content and every vendor field. For older tool callers
   // expand just the short prompt/image form of the selected API.
+  if (mode === 'common' && body.audio !== undefined) {
+    if ('generate_audio' in body) throw Error('请只填写一种音频参数。')
+    body.generate_audio = body.audio
+    delete body.audio
+  }
   if (body.content !== undefined && !Array.isArray(body.content)) throw Error('Expected content array.')
   const refs = frames(images(body, files))
   if (
     mode === 'common' &&
+    !recipe(model) &&
     refs.length <= 1 &&
     Object.keys(body).every((k) => ['prompt', 'seconds', 'resolution', 'ratio'].includes(k))
   )

@@ -29,6 +29,10 @@ Choose a text model that supports tools. Paste or drag images into your message 
 - “Use the first image as the opening frame and the second as the closing frame. Create a six-second landscape clip with a slow push-in and ambient sound.”
 - “Turn this screenshot into a single HTML file in the workspace.” Use a vision-capable text model for this task.
 
+The plugin includes a Skill that turns your idea into a visual prompt or shot description. Review the prompt, model, duration or image count before approving the paid request. To make changes, cancel, tell the agent what to adjust and review the new prompt.
+
+For a three-second clip, choose Automatic. The agent can select an available model such as `wan3.0-video-720p`. If you pinned `doubao-seedance-2.6`, its fixed duration is 4–30 seconds. The plugin explains the limit before submission.
+
 Attach PNG, JPEG or WebP images up to 32 MiB combined, subject to DSH and model limits. Provide accessible HTTPS links for video or audio references. Available options and charges depend on the model, output count, dimensions and duration.
 
 To check a video in progress, ask “Is my video ready?” in the same conversation. The agent can check the original task without submitting it again.

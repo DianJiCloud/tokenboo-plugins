@@ -1,6 +1,6 @@
 {
   "name": "dsh-tokenboo",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Sign in to Tokenboo for chat, image and video generation in DeepSeek Harness.",
   "author": "DianJiCloud",
   "homepage": "https://github.com/DianJiCloud/tokenboo-plugins/tree/main/plugins/dsh",
@@ -14,7 +14,7 @@
   "main": "./index.js",
   "exports": { ".": "./index.js", "./client": "./client.js", "./package.json": "./package.json", "./icon": "./icon.png", "./locale/*.json": "./locale/*.json" },
   "icon": "./icon.png",
-  "files": ["client.js", "index.js", "tokenboo.js", "media.js", "references.js", "requests.js", "cordis.patch.json", "icon.png", "locale", "docs"],
+  "files": ["client.js", "index.js", "tokenboo.js", "media.js", "references.js", "requests.js", "recipes.js", "approval.js", "skills/tokenboo-dsh-media/SKILL.md", "cordis.patch.json", "icon.png", "locale", "docs"],
   "engines": { "node": ">=24.21.0", "dsh": ">=0.4.0-rc.2" },
   "scripts": { "test": "node --test" },
   "dsh": {

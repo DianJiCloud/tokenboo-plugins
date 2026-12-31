@@ -23,7 +23,7 @@ https://huahao-base.oss-cn-guangzhou.aliyuncs.com/tokenboo/plugins/index.json
 
 在浏览器登录 `tokenboo.com`，核对账号和 DSH 显示的设备码后授权。请勿向他人提供设备码。使用期间自动续期，连续 14 天未使用后需要重新登录。
 
-[拓普接入教程](https://tokenboo.com/docs/dsh-plugin) · [下载 ZIP](https://huahao-base.oss-cn-guangzhou.aliyuncs.com/tokenboo/plugins/files/dsh-tokenboo-0.1.4.zip)
+[拓普接入教程](https://tokenboo.com/docs/dsh-plugin) · [下载 ZIP](https://huahao-base.oss-cn-guangzhou.aliyuncs.com/tokenboo/plugins/files/dsh-tokenboo-0.1.5.zip)
 
 [图文指南](plugins/dsh/docs/DETAIL.zh.md) · [DSH 索引说明](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/plugin-market.zh.md)
 

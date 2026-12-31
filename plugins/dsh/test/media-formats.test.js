@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mediaTools } from '../media.js'
+import { mediaTools } from '../test-support/approval.js'
 
 const prompt = 'A red sailboat on a lake'
 const reference = 'https://media.example/boat.jpg'
@@ -58,17 +58,25 @@ for (const model of ['doubao-seedream-4.0', 'doubao-seedream-5.0-pro', 'qwen-ima
 const mp4 = Buffer.from('000000186674797069736f6d', 'hex')
 const formats = [
   {
-    models: ['doubao-seedance-2.0', 'doubao-seedance-2.5'],
+    models: ['doubao-seedance-2.0', 'doubao-seedance-2.5', 'doubao-seedance-2.6'],
     protocol: 'common',
     submit: (model, ref) => [
       '/v1/videos',
-      { model, prompt, seconds: 5, ...(ref && { input_reference: ref }) },
+      {
+        model,
+        duration: 5,
+        content: [
+          { type: 'text', text: prompt },
+          ...(ref ? [{ type: 'image_url', role: 'first_frame', image_url: { url: ref } }] : []),
+        ],
+      },
     ],
     query: '/v1/videos/' + id,
     replies: [{ id, status: 'queued' }, { id, status: 'completed' }, mp4],
   },
   {
     models: [
+      'happywan',
       'wan3.0-video-1080p',
       'wan3.0-video-720p',
       'wan3.0-video-prime-1080p',
@@ -80,7 +88,10 @@ const formats = [
       {
         model,
         input: { prompt, ...(ref && { media: [{ type: 'first_frame', url: ref }] }) },
-        parameters: { duration: 5 },
+        parameters: {
+          duration: 5,
+          ...(model !== 'happywan' && { resolution: model.endsWith('1080p') ? '1080P' : '720P' }),
+        },
       },
     ],
     query: '/v1/video/generations/' + id,

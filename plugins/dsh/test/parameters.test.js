@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { availableMedia, mediaTools } from '../media.js'
+import { mediaTools } from '../test-support/approval.js'
+import { availableMedia } from '../media.js'
 import { catalog } from '../tokenboo.js'
 
 const img = 'doubao-seedream-4.0',
@@ -176,7 +177,7 @@ test('all video families preserve native arguments and choose the matching endpo
   ])
   const w = {
     input: { prompt: 'x', negative_prompt: 'bad', media: [{ type: 'first_frame', url: '@2' }] },
-    parameters: { audio: false, duration: 5, prompt_extend: false, seed: 0 },
+    parameters: { audio: false, duration: 5, prompt_extend: false, seed: 0, resolution: '720P' },
     custom_top_level: { sku: 1 },
   }
   await invoke(wan, w)

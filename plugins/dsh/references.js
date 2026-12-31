@@ -14,10 +14,13 @@ export function imageType(buf) {
 }
 
 // Never accept file paths, store IDs or another turn's attachments from a tool.
-export function currentFiles(exec) {
+export function userTurn(exec) {
   const events = exec.agent?.session?.ownEvents?.() ?? []
-  const last = events.findLast((e) => e.type === 'user/message' && e.data.source?.kind === 'user')
-  return last?.data.content?.filter((block) => ['image', 'file'].includes(block.type)) ?? []
+  return events.findLast((e) => e.type === 'user/message' && e.data.source?.kind === 'user')
+}
+
+export function currentFiles(exec) {
+  return userTurn(exec)?.data.content?.filter((block) => ['image', 'file'].includes(block.type)) ?? []
 }
 
 export async function readReferences(exec, indices = [], getStore, limit = 32 * 1024 * 1024) {

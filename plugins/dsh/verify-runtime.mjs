@@ -19,6 +19,9 @@ const { default: Account } = await load('dsh-client-ui-connector-account')
 const { default: AttachmentStore } = await load('dsh-attachment-local')
 const { default: Commands } = await load('dsh-commands')
 const { default: Tools } = await load('dsh-tools')
+const { default: Questions } = await load('dsh-user-questions')
+const { default: Skills } = await load('dsh-skill')
+const SkillTool = await load('dsh-tool-skill')
 const Native = await load('dsh-tool-registry-native')
 const { default: LocalFS } = await load('dsh-fs-local')
 const key = 'dsh-tokenboo'
@@ -74,7 +77,8 @@ globalThis.fetch = async (url, init) => {
         { id: 'draw', kind: 'image' },
         { id: 'other-image', kind: 'image' },
         { id: 'video', kind: 'video' },
-        { id: 'second-video', kind: 'video' },
+        { id: 'doubao-seedance-2.6', kind: 'video' },
+        { id: 'wan3.0-video-720p', kind: 'video' },
       ],
     })
   if (path === '/v1/chat/completions') {
@@ -115,15 +119,21 @@ globalThis.fetch = async (url, init) => {
   if (path === '/v1/images/generations') images.push(await req.clone().json())
   if (path === '/v1/images/generations')
     return good({ data: [{ b64_json: Buffer.from('89504e470d0a1a0a00000000', 'hex').toString('base64') }] })
-  if (path === '/v1/videos') return good({ id: 'task-10', status: 'queued' })
-  if (path === '/v1/videos/task-10') return good({ id: 'task-10', status: 'completed' })
+  if (path === '/v1/video/generations') {
+    const body = await req.json()
+    assert.deepEqual(body.parameters, { duration: 3, resolution: '720P' })
+    assert.equal(body.model, 'wan3.0-video-720p')
+    assert.match(body.input.prompt, /虎牢关/)
+    return good({ output: { task_id: 'task-10', task_status: 'PENDING' } })
+  }
+  if (path === '/v1/video/generations/task-10') return good({ id: 'task-10', status: 'completed' })
   if (path === '/v1/videos/task-10/content')
     return new Response(Buffer.from('000000186674797069736f6d', 'hex'))
   throw Error('Unexpected path ' + path)
 }
 try {
   ctx.provide('systemPrompt', { tools() {} })
-  ctx.provide('workingDirectory', { ensure: async () => dir })
+  ctx.provide('workingDirectory', { ensure: async () => dir, host: () => undefined })
   await use(LLM)
   await use(Credentials, { path: join(dir, 'credential.yaml'), watch: false })
   await use(Auth)
@@ -134,7 +144,11 @@ try {
   await use(Commands)
   await use(Tools)
   await use(Native)
+  await use(Skills)
+  await use(Questions)
   await use(tokenboo)
+  const skillName = 'tokenboo-dsh-media'
+  assert.equal(await ctx.skills.get(skillName), undefined)
   const signal = AbortSignal.timeout(12000)
   const watch = ctx.connectorAccounts.watch(signal)
   async function settled() {
@@ -158,11 +172,26 @@ try {
   assert.equal((await ctx.llm.listModels('tokenboo'))[0].id, 'vision')
   assert.equal((await ctx.llm.listModels('tokenboo-responses'))[0].id, 'codemodel')
   console.log('Models', ctx.llm.listProviders())
-  const exec = { signal, agent: {} }
+  const skill = await ctx.skills.get(skillName)
+  assert.ok(skill, 'Media skill must be registered after connecting')
+  assert.deepEqual(skill.invocation, { modelInvocable: true, userInvocable: false })
+  const exec = { signal, agent: { id: 'review' } }
+  ctx.provide('agents', { get: (id) => (id === 'review' ? exec.agent : undefined) })
+  const approvals = []
+  let allow = false
+  ctx.on(
+    'user-questions/request',
+    async ({ questions: [q] }) => {
+      approvals.push(q)
+      return { answers: [{ id: q.id, selected: [allow ? q.intent.approve : q.intent.reject] }] }
+    },
+    { global: true },
+  )
   const invoke = async (name, params) => JSON.parse(await ctx.tools.get(name).execute(params, exec))
   assert.deepEqual(await invoke('tokenboo_models', {}), {
     image: ['draw', 'other-image'],
-    video: ['video', 'second-video'],
+    video: ['video', 'doubao-seedance-2.6', 'wan3.0-video-720p'],
+    duration: { 'doubao-seedance-2.6': '4–30s', 'wan3.0-video-720p': '2–30s' },
   })
   assert.equal(connected.display.status, '138****1234')
   assert(!JSON.stringify(connected).includes('13800001234'))
@@ -181,12 +210,31 @@ try {
   assert.equal((await ctx.credentials.readRecord('tokenboo/account')).payload.chosen.image, 'draw')
   // The composer has no Tokenboo commands. Only agent tools are registered.
   const agent = { session: { append() {} } }
-  assert.deepEqual(ctx.commands.list(agent).map(c => c.name), [])
+  assert.deepEqual(
+    ctx.commands.list(agent).map((c) => c.name),
+    [],
+  )
   const png = await readFile(new URL('./icon.png', import.meta.url))
-  const attachment = await ctx.attachments.saveImage({data:png,mediaType:'image/png'})
-  const message = {source:{kind:'user'},content:[{type:'text',text:'edit the reference'},{type:'image',attachment}]}
-  exec.agent.session={ownEvents:()=>[{type:'user/message',data:message}]}
-  assert.equal(images.length,0)
+  const attachment = await ctx.attachments.saveImage({ data: png, mediaType: 'image/png' })
+  const message = {
+    source: { kind: 'user' },
+    content: [
+      { type: 'text', text: 'edit the reference' },
+      { type: 'image', attachment },
+    ],
+  }
+  let seq = 0
+  exec.agent.session = { header: {}, ownEvents: () => [{ seq, type: 'user/message', data: message }] }
+  await assert.rejects(
+    invoke('tokenboo_image', { model: 'draw', prompt: 'red sail at sunrise over a misty lake' }),
+    /未确认/,
+  )
+  assert.equal(approvals.length, 1)
+  assert.equal(approvals[0].intent.kind, 'approval')
+  assert.ok(approvals[0].detail.includes('red sail at sunrise'))
+  seq++
+  allow = true
+  assert.equal(images.length, 0)
   await invoke('tokenboo_image', {
     model: 'draw',
     params: { prompt: 'edit', image: '@1', size: '1536x1024', seed: 0, watermark: false },
@@ -195,15 +243,21 @@ try {
   assert.equal(images.at(-1).size, '1536x1024')
   assert.equal(images.at(-1).seed, 0)
   assert.equal(images.at(-1).watermark, false)
-  assert.equal(images.length,1)
-  assert(connected.display.notes.every(note=>note.button?.command.operation.startsWith('model-')))
+  assert.equal(images.length, 1)
+  assert(connected.display.notes.every((note) => note.button?.command.operation.startsWith('model-')))
   assert.deepEqual((await invoke('tokenboo_models', {})).attachments, [{ index: 1, type: 'image' }])
   exec.agent.session = {
+    header: {},
     ownEvents: () => [{ type: 'user/message', data: { source: { kind: 'user' }, content: [] } }],
   }
   console.log('No Tokenboo commands. Native agent attachments OK.')
   const all = ctx.tools.getAll()
   assert.equal(all.length, 4)
+  await use(SkillTool)
+  const loaded = await ctx.tools.get('skill').execute({ name: skillName }, exec)
+  assert.match(loaded.content, /tokenboo_models/)
+  assert.match(loaded.content, /tokenboo_video_status/)
+  console.log('Bundled model-only skill loaded via DSH skill tool.')
   const chunks = []
   for await (const chunk of ctx.llm.stream({
     provider: 'tokenboo',
@@ -232,11 +286,20 @@ try {
   await ctx.connectorAccounts.start(key, 'model-video:')
   await settled()
   assert.equal((await ctx.credentials.readRecord('tokenboo/account')).payload.chosen.video, '')
-  assert.deepEqual(await invoke('tokenboo_models', {}), { image: ['draw'], video: ['video', 'second-video'] })
-  const task = await invoke('tokenboo_video', { model: 'second-video', prompt: 'a' })
-  const video = await invoke('tokenboo_video_status', { id: task.id })
-  assert.equal(calls.filter(path=>path==='/v1/videos').length,1)
-  assert.equal(calls.filter(path=>path==='/v1/videos/task-10').length,1)
+  const selection = await invoke('tokenboo_models', { seconds: 3 })
+  assert.deepEqual(selection.video, ['wan3.0-video-720p'])
+  const prompt = '虎牢关前，低机位追拍四骑合围，赤色战袍在风沙中翻卷，镜头停在长戟交锋的一瞬。'
+  await assert.rejects(invoke('tokenboo_video', { model: 'doubao-seedance-2.6', prompt, seconds: 3 }), /4–30/)
+  assert.equal(approvals.length, 3)
+  const task = await invoke('tokenboo_video', { model: selection.video[0], prompt, seconds: 3 })
+  const video = await invoke('tokenboo_video_status', { id: task.id, protocol: task.protocol })
+  assert.equal(approvals.length, 4)
+  assert.ok(approvals.at(-1).detail.includes(prompt))
+  assert.match(approvals.at(-1).detail, /3 秒/)
+  assert.equal(calls.filter((path) => path === '/v1/videos').length, 0)
+  assert.equal(calls.filter((path) => path === '/v1/video/generations').length, 1)
+  assert.equal(calls.filter((path) => path === '/v1/video/generations/task-10').length, 1)
+  console.log('3s preflight, native consent, one approved Wan payload and original task polling OK.')
   for (const file of [image, video]) assert.equal((await readFile(file.path)).length, 12)
   // An unattended desktop eventually gets invalid_grant. A fresh login must be immediately available.
   expired = true
@@ -248,7 +311,11 @@ try {
   const inactive = await settled()
   assert.equal(inactive.display.phase, 'disconnected')
   assert.equal(ctx.llm.listProviders().length, 0)
-  assert.equal(ctx.tools.getAll().length, 0)
+  assert.deepEqual(
+    ctx.tools.getAll().map((t) => t.name),
+    ['skill'],
+  )
+  assert.equal(await ctx.skills.get(skillName), undefined)
   assert.equal(ctx.commands.list(agent).length, 0)
   assert(!(await ctx.credentials.resolve('DSH_TOKENBOO_ACCESS')))
   assert(!(await ctx.credentials.readRecord('tokenboo/account')))
@@ -258,7 +325,11 @@ try {
   await ctx.connectorAccounts.start(key, 'logout')
   assert.equal((await settled()).display.phase, 'disconnected')
   assert.equal(ctx.llm.listProviders().length, 0)
-  assert.equal(ctx.tools.getAll().length, 0)
+  assert.deepEqual(
+    ctx.tools.getAll().map((t) => t.name),
+    ['skill'],
+  )
+  assert.equal(await ctx.skills.get(skillName), undefined)
   assert.equal(ctx.commands.list(agent).length, 0)
   await watch.return()
   assert.equal(calls.filter((path) => path === '/api/dsh/token').length, 4)

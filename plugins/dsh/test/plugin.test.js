@@ -4,7 +4,8 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { catalog, endpoints, authorize, access, disconnect } from '../tokenboo.js'
-import { mediaTools, saveMedia } from '../media.js'
+import { mediaTools } from '../test-support/approval.js'
+import { saveMedia } from '../media.js'
 
 const site = endpoints()
 const fake = (n = 1) => ({

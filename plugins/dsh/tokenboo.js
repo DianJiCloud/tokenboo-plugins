@@ -167,6 +167,65 @@ export async function forget(site, store) {
   await store.deleteRecord(site.key)
 }
 
+// Only surface selected fields of a bounded JSON error. A gateway may instead
+// return an HTML page, credentials, an upstream URL, or an echo of the request.
+export function safeReason(payload) {
+  const error = payload?.error ?? payload?.base_resp ?? payload
+  const code = error?.code ?? error?.status_code
+  const param = error?.param
+  const msg =
+    typeof error === 'string'
+      ? error
+      : (error?.message ?? error?.status_msg ?? error?.task_status_msg ?? error?.fail_reason)
+  const fields = [code, param].filter(
+    (x) => (typeof x === 'string' || Number.isSafeInteger(x)) && /^[\w.[\]-]{1,80}$/.test(String(x)),
+  )
+  if (
+    typeof msg === 'string' &&
+    !/[<>]|(?:api[_-]?key|password|authorization|access_token|refresh_token|cookie|data:[^,]*;base64|postgres(?:ql)?:|stack trace|\/Users\/)/i.test(
+      msg,
+    )
+  )
+    fields.push(
+      msg
+        .replace(/[\x00-\x1f\x7f]/g, ' ')
+        .replace(
+          /https?:\/\/\S+|bearer\s+\S+|\bsk-[\w-]+|[\w-]{48,}|\b1\d{10}\b|[\w.+-]+@[\w.-]+/gi,
+          '[redacted]',
+        )
+        .trim()
+        .slice(0, 300),
+    )
+  return (
+    fields
+      .filter(Boolean)
+      .join(' · ')
+      .replace(/\bsk-[\w-]+/gi, '[redacted]') || undefined
+  )
+}
+
+async function errorDetail(res) {
+  const limit = 16 * 1024
+  if (!res.body) return
+  if (Number(res.headers.get('content-length')) > limit || res.status === 401) {
+    await res.body.cancel()
+    return
+  }
+  try {
+    const chunks = []
+    let size = 0
+    for await (const chunk of res.body) {
+      size += chunk.length
+      if (size > limit) return
+      chunks.push(chunk)
+    }
+    return safeReason(JSON.parse(Buffer.concat(chunks).toString()))
+  } catch {
+    // Keep the HTTP status even if the error body is truncated or not JSON.
+    return undefined
+  }
+}
+
 export async function request(site, grant, path, body, signal) {
   if (!grant) throw new Error('Sign in to Tokenboo first.')
   const timeout = path.startsWith('/v1/models') || path === '/api/dsh/balance' ? requestTimeout : 240_000
@@ -178,8 +237,13 @@ export async function request(site, grant, path, body, signal) {
     signal: AbortSignal.any([AbortSignal.timeout(timeout), signal]),
   })
   if (!res.ok) {
-    await res.body?.cancel()
-    const error = new Error('Tokenboo HTTP ' + res.status + (res.status === 401 ? '. Sign in again.' : ''))
+    const reason = await errorDetail(res)
+    const error = new Error(
+      'Tokenboo HTTP ' +
+        res.status +
+        (res.status === 401 ? '. Sign in again.' : reason ? ' · ' + reason : '') +
+        (body ? ' · 请停止提交并核对任务记录，勿自动重试。' : ''),
+    )
     error.status = res.status
     throw error
   }

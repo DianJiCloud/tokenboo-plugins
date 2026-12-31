@@ -16,7 +16,7 @@ Search for Tokenboo, check the package name `dsh-tokenboo`, then install and ena
 
 Sign in at `tokenboo.com` and verify the account and the code shown in DSH before approving. Keep the device code private. Access renews with use and expires after 14 days of inactivity.
 
-[Tokenboo setup guide](https://tokenboo.com/docs/dsh-plugin.en.md) · [Download ZIP](https://huahao-base.oss-cn-guangzhou.aliyuncs.com/tokenboo/plugins/files/dsh-tokenboo-0.1.4.zip)
+[Tokenboo setup guide](https://tokenboo.com/docs/dsh-plugin.en.md) · [Download ZIP](https://huahao-base.oss-cn-guangzhou.aliyuncs.com/tokenboo/plugins/files/dsh-tokenboo-0.1.5.zip)
 
 ## OpenCode / Rune
 
