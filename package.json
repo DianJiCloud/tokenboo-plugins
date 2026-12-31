@@ -1,0 +1,10 @@
+{
+  "name": "tokenboo-plugins",
+  "private": true,
+  "description": "Client plugins for Tokenboo",
+  "workspaces": ["plugins/dsh"],
+  "scripts": {
+    "test": "node --test tests/*.test.mjs plugins/dsh/test/*.test.js && bun test ./plugins/opencode",
+    "index:dsh": "node scripts/dsh-index.mjs"
+  }
+}

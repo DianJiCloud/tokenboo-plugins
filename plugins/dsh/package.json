@@ -1,0 +1,33 @@
+{
+  "name": "dsh-tokenboo",
+  "version": "0.1.1",
+  "description": "Sign in to Tokenboo for chat, image and video generation in DeepSeek Harness.",
+  "author": "DianJiCloud",
+  "homepage": "https://github.com/DianJiCloud/tokenboo-plugins/tree/main/plugins/dsh",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DianJiCloud/tokenboo-plugins.git",
+    "directory": "plugins/dsh"
+  },
+  "keywords": ["dsh", "deepseek-harness", "tokenboo", "拓普", "image", "video"],
+  "type": "module",
+  "main": "./index.js",
+  "exports": { ".": "./index.js", "./client": "./client.js", "./locale/*.json": "./locale/*.json" },
+  "icon": "./icon.png",
+  "files": ["client.js", "index.js", "tokenboo.js", "media.js", "commands.js", "cordis.patch.json", "icon.png", "locale"],
+  "engines": { "node": ">=24.21.0", "dsh": ">=0.4.0-rc.2" },
+  "scripts": { "test": "node --test" },
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.json" },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
+        "@deepseek-ai/dsh-client-ui-connector-account",
+        "@deepseek-ai/dsh-client-ui-settings-general"
+      ]
+    }
+  }
+}
