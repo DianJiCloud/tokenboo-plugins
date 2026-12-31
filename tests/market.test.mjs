@@ -52,6 +52,7 @@ test('the OSS index resolves the entire package without GitHub and rejects a cha
   assert.equal(version.source.type, 'npm')
   assert.equal(version.source.registry, 'https://huahao-base.oss-cn-guangzhou.aliyuncs.com/tokenboo/plugins/npm/')
   assert.equal(metadata['dist-tags'].latest, pkg.version)
+  assert.equal(Date.parse(metadata.time[pkg.version]), stamp * 1000)
   assert.equal(metadata.versions[pkg.version].dist.tarball, new URL('../files/dsh-tokenboo-' + pkg.version + '.tgz', version.source.registry).href)
   assert.match(metadata.versions[pkg.version].dist.integrity, /^sha512-/)
   assert.doesNotMatch(JSON.stringify(index), /github/i)

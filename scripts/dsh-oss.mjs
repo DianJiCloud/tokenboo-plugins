@@ -24,7 +24,9 @@ export function buildSite(sourceIndex, archive, previous) {
   const old = previous?.versions[version]
   if (old && old.dist?.integrity !== dist.integrity) throw Error('Archive changed for a published version')
   const versions = { ...previous?.versions, [version]: { ...pkg, dist } }
-  const metadata = { name, 'dist-tags': { latest: version }, versions }
+  const published = new Date(current.publishTimestamp * 1000).toISOString()
+  const time = { created: published, ...previous?.time, modified: published, [version]: published }
+  const metadata = { name, 'dist-tags': { latest: version }, versions, time }
   const entry = { ...plugin, homepage: 'https://tokenboo.com/docs/dsh-plugin' }
   delete entry.repository
   const icon = Buffer.from(entry.icon.split(',')[1], 'base64')

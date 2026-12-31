@@ -34,6 +34,19 @@
       },
       "versions": [
         {
+          "version": "0.1.2",
+          "publishTimestamp": 1798698756,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/DianJiCloud/tokenboo-plugins",
+            "commit": "8ddc4216969e5eb1a6fa57d4270dae8e9464140a",
+            "path": "plugins/dsh"
+          },
+          "engines": {
+            "dsh": ">=0.4.0-rc.2"
+          }
+        },
+        {
           "version": "0.1.1",
           "publishTimestamp": 1798695126,
           "source": {
