@@ -1,7 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mediaTools } from '../media.js'
-import { availableMedia, mediaCommands } from '../commands.js'
+import { availableMedia, mediaTools } from '../media.js'
 import { catalog } from '../tokenboo.js'
 
 const img = 'doubao-seedream-4.0',
@@ -22,8 +21,7 @@ const turn = (...content) => ({ type: 'user/message', data: { source: { kind: 'u
 function fixture(result) {
   const calls = [],
     read = [],
-    events = [turn(ref(1)), turn(ref(2), ref(3))],
-    queued = []
+    events = [turn(ref(1)), turn(ref(2), ref(3))]
   const models = {
     image: [img, qwen, 'doubao-seedream-5.0-pro'],
     video: [ark, mini, kling, wan, 'happywan'],
@@ -50,25 +48,13 @@ function fixture(result) {
     async () => 'saved.png',
     getStore,
   )
-  const cmds = mediaCommands(
-    mediaTools(
-      call,
-      () => models,
-      async () => 'saved.png',
-      getStore,
-    ),
-    () => models,
-    { sleep: async () => {} },
-  )
   const exec = {
     signal: new AbortController().signal,
-    agent: { session: { ownEvents: () => events }, followup: (m) => queued.push(m) },
+    agent: { session: { ownEvents: () => events } },
   }
-  const command = (kind) => cmds.find((c) => c.name === 'tb-' + kind)
-  const run = (kind, rawInput, attachments = []) => command(kind).handler({ rawInput, ...exec, attachments })
   const use = async (kind, args) =>
     JSON.parse(await tools.find((t) => t.name === 'tokenboo_' + kind).execute(args, exec))
-  return { command, calls, read, events, queued, models, tools, use, run }
+  return { calls, read, events, models, use }
 }
 test('DSH never sends catalog-scale output budgets by default, including Responses', () => {
   const data = [393216, '384000', 4096, 1048576].map((max_output_tokens, i) => ({
@@ -87,35 +73,36 @@ test('DSH never sends catalog-scale output budgets by default, including Respons
   assert.equal(chat[0].contextWindow, 1000000)
 })
 
-test('natural language commands hand the original prompt and attached blocks to the current agent once', async () => {
+test('the agent can discover models and reference numbers without reading files or generating', async () => {
   const t = fixture()
-  for (const kind of ['image', 'video']) {
-    assert.equal(t.command(kind).input.attachments, true)
-    const r = await t.run(kind, '根据这张截图生成 HTML', [ref(2)])
-    assert.equal(r.kind, 'success', r.text)
-    const message = t.queued.at(-1)
-    assert.equal(message.role, 'user')
-    assert.equal(message.source.kind, 'user')
-    assert.deepEqual(message.content.at(-1), ref(2))
-    assert.match(message.content[0].text, /根据这张截图生成 HTML/)
-  }
-  assert.equal(t.queued.length, 2)
-  assert.equal(t.calls.length, 0)
-  assert.equal(t.read.length, 0)
-  for (const k of ['models', 'status']) assert(!t.command(k).input?.attachments)
+  const list = await t.use('models', {})
+  assert.deepEqual(list.image, t.models.image)
+  assert.deepEqual(list.video, t.models.video)
+  assert.deepEqual(list.attachments, [{ index: 1, type: 'image' }, { index: 2, type: 'image' }])
+  const detail = await t.use('models', { model: mini })
+  assert.equal(detail.kind, 'video')
+  assert.ok(detail.params)
+  assert.deepEqual(t.calls, [])
+  assert.deepEqual(t.read, [])
+  await t.use('image', { model: img, params: { prompt: 'mist' } })
+  assert.deepEqual(t.read, [])
+  assert.equal(t.calls[0][1].image, undefined)
 })
-test('explicit legacy commands still accept local attachments, publish all images and poll the original task', async () => {
+
+test('the agent can retrieve the original video without resubmitting or rereading attachments', async () => {
   const t = fixture()
-  assert.equal(
-    (await t.run('image', '--model ' + img + ' change scene', [ref(1), ref(2)])).text,
-    [img, url, url2].join('\n'),
-  )
-  assert.deepEqual(t.calls[0][1].image, [data(1), data(2)])
-  assert.equal((await t.run('video', '--model ' + mini + ' 5 move', [ref(1)])).kind, 'success')
-  assert.equal(t.calls[1][1].content[1].image_url.url, data(1))
-  assert.equal(t.calls.length, 3)
-  assert.equal(t.queued.length, 0)
+  const task = await t.use('video', {
+    model: mini,
+    params: { prompt: 'move', duration: 5 },
+    attachment_indices: [1],
+  })
+  const status = await t.use('video_status', { id: task.id, protocol: task.protocol })
+  assert.equal(t.calls[0][1].content[1].image_url.url, data(2))
+  assert.equal(status.url, 'https://example.org/a.mp4')
+  assert.deepEqual(t.read, ['2'])
+  assert.deepEqual(t.calls.map(([path]) => path), ['/v2/video_generation', '/v2/query/video_generation/job'])
 })
+
 test('the model supplies arbitrary native image parameters and refers to current-turn images by position', async () => {
   const t = fixture()
   const list = await t.use('models', {})

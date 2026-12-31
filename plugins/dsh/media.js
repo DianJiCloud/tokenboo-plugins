@@ -145,6 +145,12 @@ export async function saveMedia(ctx, exec, data, ext) {
   return target.displayPath
 }
 
+// A missing pinned model must never silently switch a paid request to another model.
+export function availableMedia({ image, video, chosen }) {
+  const enabled = (kind, list) => (chosen?.[kind] ? list.filter((id) => id === chosen[kind]) : list)
+  return { image: enabled('image', image), video: enabled('video', video) }
+}
+
 export function mediaTools(call, inventory, save, getStore) {
   async function inputs(args, kind, exec) {
     const models = inventory()

@@ -12,11 +12,11 @@ Enable **Custom plugin indexes** under **Plugins → Experimental**, then paste 
 https://huahao-base.oss-cn-guangzhou.aliyuncs.com/tokenboo/plugins/index.json
 ```
 
-Search for Tokenboo, check the package name `dsh-tokenboo`, then install and enable it. Both the index and the package are served from OSS. Open **Settings → Tokenboo** to view your balance. Older connections require a new sign-in for balance access. Choose image and video models independently or let the text model select them. [Usage and commands](plugins/dsh/README.md)
+Search for Tokenboo, check the package name `dsh-tokenboo`, then install and enable it. Both the index and the package are served from OSS. Open **Settings → Tokenboo** to view your balance. Older connections require a new sign-in for balance access. Choose image and video models independently or let the text model select them. [Illustrated guide](plugins/dsh/docs/DETAIL.md)
 
 Sign in at `tokenboo.com` and verify the account and the code shown in DSH before approving. Keep the device code private. Access renews with use and expires after 14 days of inactivity.
 
-[Tokenboo setup guide](https://tokenboo.com/docs/dsh-plugin.en.md) · [Download ZIP](https://huahao-base.oss-cn-guangzhou.aliyuncs.com/tokenboo/plugins/files/dsh-tokenboo-0.1.3.zip)
+[Tokenboo setup guide](https://tokenboo.com/docs/dsh-plugin.en.md) · [Download ZIP](https://huahao-base.oss-cn-guangzhou.aliyuncs.com/tokenboo/plugins/files/dsh-tokenboo-0.1.4.zip)
 
 ## OpenCode / Rune
 

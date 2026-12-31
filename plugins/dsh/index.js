@@ -10,8 +10,7 @@ import {
   GrantExpired,
   request,
 } from './tokenboo.js'
-import { mediaCommands, availableMedia } from './commands.js'
-import { mediaTools, saveMedia } from './media.js'
+import { availableMedia, mediaTools, saveMedia } from './media.js'
 
 export const name = 'tokenboo'
 export const inject = ['authorization', 'credentials', 'piAiProviders', 'tools', 'fs', 'workingDirectory']
@@ -59,7 +58,7 @@ function preferences(account) {
   return notes
 }
 
-function present({ account, operation, result, recent }) {
+function present({ account, operation, result }) {
   const buttons = []
   const view = { buttons, notes: [] }
   if (operation && !operation.kind.startsWith('model-')) {
@@ -106,9 +105,6 @@ function present({ account, operation, result, recent }) {
   if (!account.models)
     return { ...view, phase: 'unavailable', status: label('Models unavailable', '模型暂不可用') }
   view.notes = preferences(account)
-  for (const [kind, text] of recent) {
-    view.notes.push({ text: label('Latest /' + kind + ' · ' + text, '最近 /' + kind + ' · ' + text) })
-  }
   const { chat, responses, image, video } = account.models
   const count = chat.length + responses.length
   return {
@@ -155,8 +151,6 @@ export function apply(ctx, config = {}) {
     { kind: 'logout' },
   ]
   const operations = [...fixedOperations]
-  const recent = new Map()
-  let connection = new AbortController()
   function inventory() {
     if (!account?.models || operation?.kind === 'logout')
       throw new Error('请先在插件中登录 Tokenboo 并刷新模型。')
@@ -169,9 +163,6 @@ export function apply(ctx, config = {}) {
     for (const listener of listeners) listener()
   }
   function withdraw() {
-    connection.abort()
-    connection = new AbortController()
-    recent.clear()
     operations.length = fixedOperations.length
     for (const release of routes.values()) release()
     routes.clear()
@@ -347,7 +338,7 @@ export function apply(ctx, config = {}) {
     }
   }
   const source = {
-    snapshot: () => ({ account, operation, result, recent }),
+    snapshot: () => ({ account, operation, result }),
     observe(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
@@ -386,32 +377,6 @@ export function apply(ctx, config = {}) {
     await pending?.done
     await updating
     listeners.clear()
-  })
-  ctx.inject(['commands'], (child) => {
-    // Only an explicit user --model command can override a pinned ID once.
-    const commands = mediaCommands(
-      mediaTools(call, inventory, save, () => ctx.get('attachments')),
-      inventory,
-      {
-        publish(name, text, exec) {
-          if (!account || exec.signal.aborted || name === 'tb-models') return
-          // DSH hides command-only turns on the empty-session welcome screen.
-          recent.set(name, text)
-          notify()
-        },
-      },
-    )
-    for (const command of commands)
-      child.effect(() =>
-        child.commands.register({
-          ...command,
-          handler: (exec) =>
-            command.handler({
-              ...exec,
-              signal: AbortSignal.any([exec.signal, lifetime.signal, connection.signal]),
-            }),
-        }),
-      )
   })
   // DSH restricts exact connection.fetch routes to the owner. Never put the
   // phone number or balance on the shared account stream or in a model tool.

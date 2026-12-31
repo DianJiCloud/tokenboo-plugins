@@ -29,17 +29,9 @@ Choose a text model that supports tools. Paste or drag images into your message 
 - “Use the first image as the opening frame and the second as the closing frame. Create a six-second landscape clip with a slow push-in and ambient sound.”
 - “Turn this screenshot into a single HTML file in the workspace.” Use a vision-capable text model for this task.
 
-Regular chat and `/tb-image` or `/tb-video` without `--model` use the current agent. Attach PNG, JPEG or WebP images up to 32 MiB combined, subject to DSH and model limits. Provide accessible HTTPS links for video or audio references. Available options and charges depend on the model, output count, dimensions and duration.
+Attach PNG, JPEG or WebP images up to 32 MiB combined, subject to DSH and model limits. Provide accessible HTTPS links for video or audio references. Available options and charges depend on the model, output count, dimensions and duration.
 
-## Generate directly
-
-Enter one command at a time. The first lists available models. Each of the next two submits a billable request. Use model names from your own list.
-
-```text
-/tb-models
-/tb-image --model qwen-image-2.1 A red sailboat on a misty lake at sunrise
-/tb-video --model minimax-h3 5 A red sailboat glides slowly to the right, fixed camera
-```
+To check a video in progress, ask “Is my video ready?” in the same conversation. The agent can check the original task without submitting it again.
 
 Chat and media requests are billed to the connected account and renew access for 14 days. Checking the balance or refreshing the model list does not extend access. Disconnecting leaves submitted jobs running.
 

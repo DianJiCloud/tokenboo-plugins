@@ -179,25 +179,14 @@ try {
   await ctx.connectorAccounts.start(key, 'model-video:video')
   await settled()
   assert.equal((await ctx.credentials.readRecord('tokenboo/account')).payload.chosen.image, 'draw')
+  // The composer has no Tokenboo commands. Only agent tools are registered.
   const agent = { session: { append() {} } }
-  assert.deepEqual(
-    ctx.commands.list(agent).map((c) => c.name),
-    ['tb-image', 'tb-models', 'tb-status', 'tb-video'],
-  )
-  const direct = await ctx.commands.find(agent, 'tb-image').handler({ signal, agent, rawInput: 'a mountain' })
-  assert.equal(direct.kind, 'success')
-  assert(direct.text.includes('.png'))
-  assert((await settled()).display.notes.some((note) => note.text.en?.includes('.png')))
+  assert.deepEqual(ctx.commands.list(agent).map(c => c.name), [])
   const png = await readFile(new URL('./icon.png', import.meta.url))
-  const upload = { type: 'image', mediaType: 'image/png', data: png.toString('base64') }
-  const pendingTurns = []
-  agent.followup = (message) => pendingTurns.push(message)
-  const routed = await ctx.commands.execute(agent, '/tb-image 用截图创建 HTML', [upload], signal)
-  assert.equal(routed.result.kind, 'success', routed.result.text)
-  assert.equal(pendingTurns.length, 1)
-  assert.equal(images.length, 1)
-  assert.equal(pendingTurns[0].content[1].type, 'image')
-  exec.agent.session = { ownEvents: () => [{ type: 'user/message', data: pendingTurns[0] }] }
+  const attachment = await ctx.attachments.saveImage({data:png,mediaType:'image/png'})
+  const message = {source:{kind:'user'},content:[{type:'text',text:'edit the reference'},{type:'image',attachment}]}
+  exec.agent.session={ownEvents:()=>[{type:'user/message',data:message}]}
+  assert.equal(images.length,0)
   await invoke('tokenboo_image', {
     model: 'draw',
     params: { prompt: 'edit', image: '@1', size: '1536x1024', seed: 0, watermark: false },
@@ -206,14 +195,13 @@ try {
   assert.equal(images.at(-1).size, '1536x1024')
   assert.equal(images.at(-1).seed, 0)
   assert.equal(images.at(-1).watermark, false)
-  const submitted = await ctx.commands.execute(agent, '/tb-image --model draw test image', [upload], signal)
-  assert.equal(submitted.result.kind, 'success', submitted.result.text)
-  assert.match(images.at(-1).image, /^data:image\/(png|jpeg|webp);base64,/)
+  assert.equal(images.length,1)
+  assert(connected.display.notes.every(note=>note.button?.command.operation.startsWith('model-')))
   assert.deepEqual((await invoke('tokenboo_models', {})).attachments, [{ index: 1, type: 'image' }])
   exec.agent.session = {
     ownEvents: () => [{ type: 'user/message', data: { source: { kind: 'user' }, content: [] } }],
   }
-  console.log('DSH native attachments, agent handoff and direct generation OK')
+  console.log('No Tokenboo commands. Native agent attachments OK.')
   const all = ctx.tools.getAll()
   assert.equal(all.length, 4)
   const chunks = []
@@ -247,6 +235,8 @@ try {
   assert.deepEqual(await invoke('tokenboo_models', {}), { image: ['draw'], video: ['video', 'second-video'] })
   const task = await invoke('tokenboo_video', { model: 'second-video', prompt: 'a' })
   const video = await invoke('tokenboo_video_status', { id: task.id })
+  assert.equal(calls.filter(path=>path==='/v1/videos').length,1)
+  assert.equal(calls.filter(path=>path==='/v1/videos/task-10').length,1)
   for (const file of [image, video]) assert.equal((await readFile(file.path)).length, 12)
   // An unattended desktop eventually gets invalid_grant. A fresh login must be immediately available.
   expired = true
@@ -259,6 +249,7 @@ try {
   assert.equal(inactive.display.phase, 'disconnected')
   assert.equal(ctx.llm.listProviders().length, 0)
   assert.equal(ctx.tools.getAll().length, 0)
+  assert.equal(ctx.commands.list(agent).length, 0)
   assert(!(await ctx.credentials.resolve('DSH_TOKENBOO_ACCESS')))
   assert(!(await ctx.credentials.readRecord('tokenboo/account')))
   expired = false
@@ -268,6 +259,7 @@ try {
   assert.equal((await settled()).display.phase, 'disconnected')
   assert.equal(ctx.llm.listProviders().length, 0)
   assert.equal(ctx.tools.getAll().length, 0)
+  assert.equal(ctx.commands.list(agent).length, 0)
   await watch.return()
   assert.equal(calls.filter((path) => path === '/api/dsh/token').length, 4)
   assert.equal(calls.at(-1), '/api/dsh/revoke')

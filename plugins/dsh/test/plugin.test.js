@@ -311,51 +311,8 @@ test('video ids, statuses and results can be in different envelopes', async () =
   assert.equal(calls.length, 5)
 })
 
-test('direct commands respect preferences, per-call overrides and model protocol', async () => {
-  const { mediaCommands } = await import('../commands.js')
-  const models = { image: ['qwen-image-2.1', 'other'], video: ['minimax-h3'] }
-  const chosen = {}
-  const calls = []
-  const tools = mediaTools(
-    async (path, body) => {
-      calls.push([path, body])
-      if (path.includes('images')) return Response.json({ data: [{ url: 'https://example.org/a.png' }] })
-      if (body) return Response.json({ task: { id: 'aaa', status: 'pending' } })
-      return Response.json({
-        task: { id: 'aaa', status: 'done', content: { url: 'https://example.org/a.mp4' } },
-      })
-    },
-    () => models,
-  )
-  const notices = []
-  const cmds = mediaCommands(tools, () => ({ ...models, chosen }), {
-    publish: (name, value) => notices.push([name, value]),
-    sleep: async () => {},
-  })
-  const run = (name, rawInput) =>
-    cmds.find((c) => c.name === name).handler({ rawInput, signal: new AbortController().signal })
-  assert.equal((await run('tb-image', 'a sunny day')).kind, 'error')
-  assert.equal(calls.length, 0)
-  chosen.image = 'qwen-image-2.1'
-  chosen.video = 'minimax-h3'
-  assert.match((await run('tb-image', 'a sunny day')).text, /a.png/)
-  assert.equal(calls[0][1].model, chosen.image)
-  assert.match((await run('tb-video', '5 sea waves')).text, /a.mp4/)
-  assert(notices.some(([name, value]) => name === 'tb-video' && value.includes('/tb-status minimax-v2 aaa')))
-  assert(notices.some(([name, value]) => name === 'tb-image' && value.includes('a.png')))
-  assert.equal(calls[1][0], '/v2/video_generation')
-  assert.equal(calls[1][1].duration, 5)
-  assert.equal(calls[1][1].content[0].text, 'sea waves')
-  assert.match((await run('tb-status', 'minimax-v2 aaa')).text, /a.mp4/)
-  assert.equal((await run('tb-image', '--model other rainy day')).kind, 'success')
-  assert.equal(calls[4][1].model, 'other')
-  assert.equal(chosen.image, 'qwen-image-2.1')
-  assert.equal((await run('tb-image', '--model missing no')).kind, 'error')
-  assert.equal(calls.length, 5)
-})
-
 test('manual model restricts chat tools, auto lets the text model choose', async () => {
-  const { availableMedia } = await import('../commands.js')
+  const { availableMedia } = await import('../media.js')
   const inv = { image: ['first', 'second'], video: ['clip'], chosen: { image: 'second' } }
   assert.deepEqual(availableMedia(inv).image, ['second'])
   assert.deepEqual(availableMedia(inv).video, ['clip'])
@@ -391,6 +348,7 @@ test('balance reads only the connected grant and distinguishes zero, missing con
 test('DSH resolves the icon, manifest and both localized documents with packaged screenshots', async () => {
   const pkg = JSON.parse(await readFile(new URL(import.meta.resolve('dsh-tokenboo/package.json'))))
   assert.ok(pkg.files.includes('docs'))
+  assert.ok(!pkg.files.includes('commands.js'))
   const icon = await readFile(new URL(import.meta.resolve('dsh-tokenboo/icon')))
   assert.ok(icon.length > 0 && icon.length <= 256 * 1024)
   const documents = new Set()
@@ -398,6 +356,7 @@ test('DSH resolves the icon, manifest and both localized documents with packaged
     const locale = JSON.parse(await readFile(new URL(import.meta.resolve('dsh-tokenboo/locale/' + language + '.json'))))
     const file = new URL('../' + locale.meta.detail, import.meta.url)
     const md = await readFile(file, 'utf8')
+    assert.doesNotMatch(md, /\/tb-(?:models|image|video|status)\b/)
     documents.add(md)
     const screenshots = [...md.matchAll(/!\[.*?\]\(([\w.-]+\.jpg)\)/g)]
     assert.ok(screenshots.length >= 2)

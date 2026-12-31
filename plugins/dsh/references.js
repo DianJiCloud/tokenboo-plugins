@@ -20,19 +20,15 @@ export function currentFiles(exec) {
   return last?.data.content?.filter((block) => ['image', 'file'].includes(block.type)) ?? []
 }
 
-export async function readReferences(exec, indices, getStore, limit = 32 * 1024 * 1024) {
-  let blocks = exec.attachments ?? []
-  if (indices !== undefined) {
-    const available = currentFiles(exec)
-    if (
-      exec.attachments ||
-      !Array.isArray(indices) ||
-      new Set(indices).size !== indices.length ||
-      indices.some((index) => !Number.isSafeInteger(index) || index < 1 || index > available.length)
-    )
-      throw Error('请使用本条消息中的附件序号，从 1 开始。')
-    blocks = indices.map((index) => available[index - 1])
-  }
+export async function readReferences(exec, indices = [], getStore, limit = 32 * 1024 * 1024) {
+  const available = currentFiles(exec)
+  if (
+    !Array.isArray(indices) ||
+    new Set(indices).size !== indices.length ||
+    indices.some((index) => !Number.isSafeInteger(index) || index < 1 || index > available.length)
+  )
+    throw Error('请使用本条消息中的附件序号，从 1 开始。')
+  const blocks = indices.map((index) => available[index - 1])
   if (!blocks.length) return []
   const store = getStore?.()
   if (!store) throw Error('DSH 附件服务不可用，请检查插件或使用 HTTPS 链接。')

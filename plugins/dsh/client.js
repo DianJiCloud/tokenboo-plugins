@@ -283,18 +283,6 @@ globalThis.window.__ModuleLoader__.load({
             { role: 'alert', style: { ...secondary, color: 'var(--dsw-alias-state-error-primary)' } },
             error,
           ),
-        ...display.notes
-          .filter((note) => !note.button)
-          .map((note) =>
-            h(
-              'p',
-              {
-                key: text(note.text),
-                style: { ...secondary, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', userSelect: 'text' },
-              },
-              text(note.text),
-            ),
-          ),
         confirm &&
           h(
             Modal,
