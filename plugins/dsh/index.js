@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import {
   access,
   authorize,
+  balance,
   catalog,
   disconnect,
   endpoints,
@@ -404,8 +405,27 @@ export function apply(ctx, config = {}) {
       )
   })
   // DSH restricts exact connection.fetch routes to the owner. Never put the
-  // unmasked number on the shared account stream or in a model tool.
+  // phone number or balance on the shared account stream or in a model tool.
   ctx.inject(['connection'], (child) => {
+    child.connection.fetch.register({
+      path: '/api/tokenboo/balance',
+      methods: ['POST'],
+      requestBody: 'buffered',
+      async fetch(req) {
+        const current = account
+        const headers = { 'Cache-Control': 'no-store' }
+        if (req.method !== 'POST' || !current?.models || operation?.kind === 'logout')
+          return new Response(null, { status: 403, headers })
+        try {
+          const amount = await balance(site, await grant(req.signal), req.signal)
+          if (current !== account) return new Response(null, { status: 409, headers })
+          if (amount === null) return new Response(null, { status: 403, headers })
+          return Response.json({ amount }, { headers })
+        } catch {
+          return new Response(null, { status: 503, headers })
+        }
+      },
+    })
     child.connection.fetch.register({
       path: '/api/tokenboo/phone',
       methods: ['POST'],

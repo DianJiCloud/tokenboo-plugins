@@ -364,3 +364,45 @@ test('manual model restricts chat tools, auto lets the text model choose', async
   inv.chosen.image = 'unavailable'
   assert.deepEqual(availableMedia(inv).image, [])
 })
+
+test('balance reads only the connected grant and distinguishes zero, missing consent and outages', async (t) => {
+  const { balance } = await import('../tokenboo.js')
+  const grant = { access: fake().access_token }
+  const queue = [0, 12345, -3, '100', 1.5].map((balance_cny_cents) =>
+    Response.json({ success: true, data: { balance_cny_cents, ignored: 'private' } }))
+  queue.push(new Response(null, { status: 403 }), new Response(null, { status: 503 }))
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.equal(url, site.api + '/api/dsh/balance')
+    assert.equal(init.method, 'GET')
+    assert.equal(init.redirect, 'error')
+    assert.equal(init.headers.Authorization, 'Bearer ' + grant.access)
+    return queue.shift()
+  })
+  const read = () => balance(site, grant, AbortSignal.timeout(3000))
+  assert.equal(await read(), '¥0.00')
+  assert.equal(await read(), '¥123.45')
+  assert.equal(await read(), '-¥0.03')
+  await assert.rejects(read, /Invalid/)
+  await assert.rejects(read, /Invalid/)
+  assert.equal(await read(), null)
+  await assert.rejects(read, /503/)
+})
+
+test('DSH resolves the icon, manifest and both localized documents with packaged screenshots', async () => {
+  const pkg = JSON.parse(await readFile(new URL(import.meta.resolve('dsh-tokenboo/package.json'))))
+  assert.ok(pkg.files.includes('docs'))
+  const icon = await readFile(new URL(import.meta.resolve('dsh-tokenboo/icon')))
+  assert.ok(icon.length > 0 && icon.length <= 256 * 1024)
+  const documents = new Set()
+  for (const language of ['zh', 'en']) {
+    const locale = JSON.parse(await readFile(new URL(import.meta.resolve('dsh-tokenboo/locale/' + language + '.json'))))
+    const file = new URL('../' + locale.meta.detail, import.meta.url)
+    const md = await readFile(file, 'utf8')
+    documents.add(md)
+    const screenshots = [...md.matchAll(/!\[.*?\]\(([\w.-]+\.jpg)\)/g)]
+    assert.ok(screenshots.length >= 2)
+    for (const [, path] of screenshots)
+      assert.equal((await readFile(new URL(path, file))).subarray(0, 3).toString('hex'), 'ffd8ff')
+  }
+  assert.equal(documents.size, 2)
+})

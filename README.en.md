@@ -9,27 +9,18 @@ Install only the client you use. Model calls are billed to the connected account
 Enable **Custom plugin indexes** under **Plugins → Experimental**, then paste this URL in **Discover → Add index source**.
 
 ```text
-https://raw.githubusercontent.com/DianJiCloud/tokenboo-plugins/main/index.json
+https://huahao-base.oss-cn-guangzhou.aliyuncs.com/tokenboo/plugins/index.json
 ```
 
-Search for Tokenboo, confirm the repository and the `plugins/dsh` directory, and install the plugin. Open **Settings → Tokenboo**. Choose image and video models independently or let the text model select them. [Usage and commands](plugins/dsh/README.md)
+Search for Tokenboo, check the package name `dsh-tokenboo`, then install and enable it. Both the index and the package are served from OSS. Open **Settings → Tokenboo** to view your balance. Older connections require a new sign-in for balance access. Choose image and video models independently or let the text model select them. [Usage and commands](plugins/dsh/README.md)
 
 Sign in at `tokenboo.com` and verify the account and the code shown in DSH before approving. Keep the device code private. Access renews with use and expires after 14 days of inactivity.
 
-[Tokenboo setup guide](https://tokenboo.com/docs/dsh-plugin.en.md) · [ZIP and local installation](https://github.com/DianJiCloud/tokenboo-plugins/releases/tag/dsh-tokenboo%400.1.1)
+[Tokenboo setup guide](https://tokenboo.com/docs/dsh-plugin.en.md) · [Download ZIP](https://huahao-base.oss-cn-guangzhou.aliyuncs.com/tokenboo/plugins/files/dsh-tokenboo-0.1.2.zip)
 
 ## OpenCode / Rune
 
-Clone this repository and add the absolute path to [plugins/opencode](plugins/opencode) to the OpenCode server's plugins list. Restart the server and connect the Tokenboo provider.
-
-## Codex
-
-```sh
-codex plugin marketplace add DianJiCloud/tokenboo-plugins
-codex plugin add tokenboo@tokenboo-plugins
-```
-
-[Configure the media skill](plugins/codex/README.md) with `TOKENBOO_API_KEY`. The optional text provider profile is separate.
+[Download the OpenCode ZIP](https://huahao-base.oss-cn-guangzhou.aliyuncs.com/tokenboo/plugins/files/opencode-a744848.zip) and extract it or clone this repository. Add the absolute path to [plugins/opencode](plugins/opencode) to the OpenCode server's plugins list. Restart the server and connect the Tokenboo provider.
 
 ## Development
 

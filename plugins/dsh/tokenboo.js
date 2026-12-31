@@ -169,7 +169,7 @@ export async function forget(site, store) {
 
 export async function request(site, grant, path, body, signal) {
   if (!grant) throw new Error('Sign in to Tokenboo first.')
-  const timeout = path.startsWith('/v1/models') ? requestTimeout : 240_000
+  const timeout = path.startsWith('/v1/models') || path === '/api/dsh/balance' ? requestTimeout : 240_000
   const res = await fetch(site.api + path, {
     method: body ? 'POST' : 'GET',
     redirect: 'error',
@@ -179,9 +179,26 @@ export async function request(site, grant, path, body, signal) {
   })
   if (!res.ok) {
     await res.body?.cancel()
-    throw new Error('Tokenboo HTTP ' + res.status + (res.status === 401 ? '. Sign in again.' : ''))
+    const error = new Error('Tokenboo HTTP ' + res.status + (res.status === 401 ? '. Sign in again.' : ''))
+    error.status = res.status
+    throw error
   }
   return res
+}
+
+export async function balance(site, grant, signal) {
+  let response
+  try {
+    response = await request(site, grant, '/api/dsh/balance', undefined, signal)
+  } catch (error) {
+    if (error.status === 403) return null
+    throw error
+  }
+  const value = await response.json()
+  const cents = value?.data?.balance_cny_cents
+  if (value?.success !== true || !Number.isSafeInteger(cents)) throw new Error('Invalid Tokenboo balance.')
+  const digits = String(Math.abs(cents)).padStart(3, '0')
+  return (cents < 0 ? '-¥' : '¥') + digits.slice(0, -2) + '.' + digits.slice(-2)
 }
 
 export function catalog(body) {

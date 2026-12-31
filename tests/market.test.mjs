@@ -30,16 +30,31 @@ test('a moving reference must not replace a release commit', () => {
   assert.throws(() => buildIndex(commit, NaN))
 })
 
-test('the Codex catalog resolves the packaged skill, not an external user directory', () => {
-  const entry = data('.agents/plugins/marketplace.json').plugins.find(item => item.name === 'tokenboo')
-  assert.deepEqual(entry.source, { source: 'local', path: './plugins/codex' })
-  assert.equal(data('plugins/codex/plugin.json').name, entry.name)
-  const skill = readFileSync(new URL('../plugins/codex/skills/tokenboo-media/SKILL.md', import.meta.url), 'utf8')
-  assert.match(skill, /^---\nname: tokenboo-media\n/)
+test('the catalog does not offer an API-key-only Codex plugin', () => {
+  assert.ok(!data('.agents/plugins/marketplace.json').plugins.some(entry => entry.name === 'tokenboo'))
 })
 
 test('a published version cannot silently change commits', () => {
   const [{ versions }] = buildIndex(commit, stamp).plugins
   assert.throws(() => buildIndex('cd'.repeat(20), stamp, versions), /Bump/)
   assert.deepEqual(buildIndex(commit, stamp, versions).plugins[0].versions, versions)
+})
+
+test('the OSS index resolves the entire package without GitHub and rejects a changed archive', async () => {
+  const { buildSite } = await import('../scripts/dsh-oss.mjs')
+  const pkg = data('plugins/dsh/package.json')
+  const source = buildIndex(commit, stamp)
+  const bytes = Buffer.from('example tarball')
+  const { index, metadata } = buildSite(source, bytes)
+  const [entry] = index.plugins
+  const version = entry.versions[0]
+  assert.equal(version.version, pkg.version)
+  assert.equal(version.source.type, 'npm')
+  assert.equal(version.source.registry, 'https://huahao-base.oss-cn-guangzhou.aliyuncs.com/tokenboo/plugins/npm/')
+  assert.equal(metadata['dist-tags'].latest, pkg.version)
+  assert.equal(metadata.versions[pkg.version].dist.tarball, new URL('../files/dsh-tokenboo-' + pkg.version + '.tgz', version.source.registry).href)
+  assert.match(metadata.versions[pkg.version].dist.integrity, /^sha512-/)
+  assert.doesNotMatch(JSON.stringify(index), /github/i)
+  assert.throws(() => buildSite(source, Buffer.from('replacement'), metadata), /changed/)
+  assert.deepEqual(buildSite(source, bytes, metadata), { index, metadata })
 })

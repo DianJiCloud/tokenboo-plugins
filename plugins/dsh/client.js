@@ -41,6 +41,52 @@ globalThis.window.__ModuleLoader__.load({
       )
     }
 
+    function readPrivate(field, signal) {
+      const url = new URL('/api/tokenboo/' + field, document.baseURI).href
+      const transport = globalThis.__DSH_TRANSPORT__
+      const init = { method: 'POST', credentials: 'same-origin', signal, redirect: 'error' }
+      return transport?.fetch ? transport.fetch(url, init) : fetch(url, init)
+    }
+
+    function Balance({ tr, disabled }) {
+      const [result, setResult] = useState(null)
+      const [revision, refresh] = useState(0)
+      useEffect(() => {
+        const controller = new AbortController()
+        async function read() {
+          try {
+            const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(16000)])
+            const res = await readPrivate('balance', signal)
+            if (controller.signal.aborted) return
+            if (res.status === 403) return setResult('consent')
+            if (!res.ok) throw Error()
+            const { amount } = await res.json()
+            if (typeof amount !== 'string' || !/^-?¥\d+\.\d{2}$/.test(amount)) throw Error()
+            if (!controller.signal.aborted) setResult(amount)
+          } catch {
+            if (!controller.signal.aborted) setResult('failed')
+          }
+        }
+        read()
+        return () => controller.abort()
+      }, [revision])
+      const status = result === 'consent'
+        ? tr('Reconnect to share your balance', '重新登录后可查看余额')
+        : result === 'failed' ? tr('Balance unavailable', '暂时无法获取') : result || '…'
+      return h(
+        'div',
+        { style: { ...row, borderTop: divider, padding: '12px 0' } },
+        h('span', null, tr('Account balance', '账号余额')),
+        h('span', { role: 'status', style: { marginLeft: 'auto', fontVariantNumeric: 'tabular-nums' } }, status),
+        h(Button, {
+          size: 'sm',
+          variant: 'outline',
+          disabled: disabled || !result,
+          onClick: () => { setResult(null); refresh((n) => n + 1) },
+        }, tr('Refresh balance', '刷新余额')),
+      )
+    }
+
     function Phone({ masked, tr }) {
       const [phone, setPhone] = useState('')
       const [loading, setLoading] = useState(false)
@@ -61,10 +107,7 @@ globalThis.window.__ModuleLoader__.load({
         setLoading(true)
         setError(false)
         try {
-          const url = new URL('/api/tokenboo/phone', document.baseURI).href
-          const transport = globalThis.__DSH_TRANSPORT__
-          const init = { method: 'POST', credentials: 'same-origin', signal: AbortSignal.timeout(10000) }
-          const res = await (transport?.fetch ? transport.fetch(url, init) : fetch(url, init))
+          const res = await readPrivate('phone', AbortSignal.timeout(10000))
           if (!res.ok) throw Error()
           const data = await res.json()
           if (
@@ -218,6 +261,7 @@ globalThis.window.__ModuleLoader__.load({
             h('p', { style: secondary }, text(display.detail)),
             h('p', { style: hint }, text(entry.copy.hint)),
           ),
+          h(Balance, { tr, disabled, key: masked }),
         ),
         group(
           tr('Media models', '图片与视频'),

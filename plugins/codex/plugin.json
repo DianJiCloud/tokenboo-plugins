@@ -1,9 +1,0 @@
-{
-  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "tokenboo",
-  "version": "0.1.0",
-  "description": "Generate and edit images, submit video jobs and retrieve results with Tokenboo.",
-  "author": { "name": "DianJiCloud" },
-  "homepage": "https://tokenboo.com",
-  "repository": "https://github.com/DianJiCloud/tokenboo-plugins"
-}

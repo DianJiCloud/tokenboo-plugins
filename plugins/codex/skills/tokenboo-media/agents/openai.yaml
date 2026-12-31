@@ -1,4 +1,0 @@
-interface:
-  display_name: "Tokenboo 图片和视频"
-  short_description: "Connect agents to Tokenboo image and video APIs"
-  default_prompt: "用 $tokenboo-media 接入 Tokenboo 的图片生成、图片编辑或视频生成。"
