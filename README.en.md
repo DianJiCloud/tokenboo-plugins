@@ -14,7 +14,9 @@ https://raw.githubusercontent.com/DianJiCloud/tokenboo-plugins/main/index.json
 
 Search for Tokenboo, confirm the repository and the `plugins/dsh` directory, and install the plugin. Open **Settings → Tokenboo**. Choose image and video models independently or let the text model select them. [Usage and commands](plugins/dsh/README.md)
 
-Device sign-in requires server support. The plugin has been tested against a development deployment. Installation alone cannot enable sign-in on a site where the device flow is disabled.
+Sign in at `tokenboo.com` and verify the account and the code shown in DSH before approving. Keep the device code private. Access renews with use and expires after 14 days of inactivity.
+
+[Tokenboo setup guide](https://tokenboo.com/docs/dsh-plugin.en.md) · [ZIP and local installation](https://github.com/DianJiCloud/tokenboo-plugins/releases/tag/dsh-tokenboo%400.1.1)
 
 ## OpenCode / Rune
 

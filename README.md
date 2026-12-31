@@ -22,7 +22,9 @@ https://raw.githubusercontent.com/DianJiCloud/tokenboo-plugins/main/index.json
 
 搜索 **Tokenboo 拓普**，确认安装来源为 `DianJiCloud/tokenboo-plugins` 的 `plugins/dsh` 子目录，安装并启用。进入「设置 → Tokenboo 拓普」连接账号。图片和视频可分别指定模型，也可以选择「自动（由文本模型选择）」。
 
-DSH 登录依赖拓普服务端开放设备授权。当前插件已在开发环境验证，正式站未启用该入口时，安装后暂时无法登录。请勿向他人提供验证码。
+在浏览器登录 `tokenboo.com`，核对账号和 DSH 显示的设备码后授权。请勿向他人提供设备码。使用期间自动续期，连续 14 天未使用后需要重新登录。
+
+[拓普接入教程](https://tokenboo.com/docs/dsh-plugin) · [下载 ZIP 和本地安装说明](https://github.com/DianJiCloud/tokenboo-plugins/releases/tag/dsh-tokenboo%400.1.1)
 
 [详细用法与生成指令](plugins/dsh/README.md) · [DSH 索引说明](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/plugin-market.zh.md)
 
