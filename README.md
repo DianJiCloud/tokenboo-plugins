@@ -14,7 +14,7 @@
 
 ## DSH
 
-在 DSH 的「插件 → 实验性插件」启用「自定义插件索引」，打开「发现 → 添加索引源」，粘贴下面的地址。
+在 DSH 的「插件」页找到「实验性」分组，打开「自定义插件索引」。切换到「发现 → 添加索引源」，粘贴下面的地址。
 
 ```text
 https://raw.githubusercontent.com/DianJiCloud/tokenboo-plugins/main/index.json

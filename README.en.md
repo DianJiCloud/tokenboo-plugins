@@ -6,7 +6,7 @@ Install only the client you use. Model calls are billed to the connected account
 
 ## DeepSeek Harness
 
-Enable **Custom plugin indexes** under **Plugins → Experimental plugins**, then add this URL in **Discover**.
+Enable **Custom plugin indexes** under **Plugins → Experimental**, then paste this URL in **Discover → Add index source**.
 
 ```text
 https://raw.githubusercontent.com/DianJiCloud/tokenboo-plugins/main/index.json
